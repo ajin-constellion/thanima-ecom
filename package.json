@@ -1,0 +1,17 @@
+{
+  "name": "thanima-ecom",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Thanima - Kerala Traditional Sarees full-stack e-commerce store (Kasavu, Kuthampully Silk, Tissue & Mural).",
+  "scripts": {
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "dev": "concurrently -k -n server,client -c magenta,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "seed": "npm --prefix server run seed",
+    "build": "npm --prefix client run build",
+    "start": "npm --prefix server start",
+    "test:api": "npm --prefix server run test:api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,63 @@
+:root {
+  /* Thanima brand palette (mirrors reference src/styles/tokens.css) */
+  --bg-cream: #f2e9da;
+  --bg-soft: #ece9e7;
+  --surface-white: #ffffff;
+  --surface-glass: rgba(237, 237, 237, 0.82);
+  --surface-glass-dark: rgba(242, 233, 218, 0.88);
+
+  --accent-maroon: #5c2913;
+  --accent-maroon-dark: #552610;
+  --accent-maroon-transparent: rgba(85, 38, 16, 0);
+  --accent-copper: #b87f5c;
+  --accent-rust: #915c3c;
+  --accent-saddle: #875434;
+
+  --text-primary: #1a1a1a;
+  --text-dark: #111111;
+  --text-black: #000000;
+  --text-muted: #606060;
+  --text-white: #ffffff;
+  --text-white-soft: rgba(255, 255, 255, 0.8);
+
+  --border-light: #dbdbdb;
+  --border-subtle: rgba(0, 0, 0, 0.14);
+
+  --status-success: #1f6b3b;
+  --status-danger: #b91c1c;
+
+  /* Typography */
+  --font-display: 'El Messiri', Georgia, serif;
+  --font-sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+
+  /* Shadows */
+  --shadow-card: 0 10px 30px rgba(92, 41, 19, 0.08);
+  --shadow-elevated: 0 20px 50px rgba(26, 26, 26, 0.14);
+  --shadow-nav: 0 8px 32px rgba(26, 26, 26, 0.08);
+
+  /* Layout */
+  --container-max: 1360px;
+  --section-pad-y: clamp(64px, 7vw, 112px);
+  --section-pad-x: clamp(18px, 4vw, 48px);
+
+  /* E-commerce extensions */
+  --bg-cream-soft: #fbf6ee;
+  --bg-cream-deep: #e7dbc7;
+  --bg-espresso: #24140c;
+  --accent-gold: #c59b43;
+  --accent-gold-soft: #e6cf9a;
+  --line-warm: rgba(92, 41, 19, 0.14);
+  --line-warm-strong: rgba(92, 41, 19, 0.28);
+  --status-warning: #9a6700;
+  --status-info: #1d4f91;
+  --transition: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-slow: 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  --nav-height: 78px;
+}
