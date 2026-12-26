@@ -57,6 +57,7 @@ export default function ShopPage() {
   const rawSort = searchParams.get('sort') || 'featured';
   const sort = SORT_OPTIONS.some((option) => option.value === rawSort) ? rawSort : 'featured';
   const inStock = searchParams.get('inStock') === 'true';
+  const newArrival = searchParams.get('newArrival') === 'true';
   const page = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
 
   const [searchInput, setSearchInput] = useState(q);
@@ -118,6 +119,7 @@ export default function ShopPage() {
     if (priceDef.minPrice !== undefined) query.set('minPrice', String(priceDef.minPrice));
     if (priceDef.maxPrice !== undefined) query.set('maxPrice', String(priceDef.maxPrice));
     if (inStock) query.set('inStock', 'true');
+    if (newArrival) query.set('newArrival', 'true');
 
     setLoading(true);
     setError('');
@@ -140,13 +142,13 @@ export default function ShopPage() {
       });
 
     return () => controller.abort();
-  }, [category, q, price, sort, inStock, page, reloadKey]);
+  }, [category, q, price, sort, inStock, newArrival, page, reloadKey]);
 
-  const hasActiveFilters = category !== 'all' || Boolean(q) || price !== 'all' || inStock;
+  const hasActiveFilters = category !== 'all' || Boolean(q) || price !== 'all' || inStock || newArrival;
 
   const clearAll = () => {
     setSearchInput('');
-    updateParams({ category: null, q: null, price: null, inStock: null, page: null });
+    updateParams({ category: null, q: null, price: null, inStock: null, newArrival: null, page: null });
   };
 
   const goToPage = (nextPage) => {
@@ -258,6 +260,16 @@ export default function ShopPage() {
               />
               In stock only
             </label>
+            <label className="check-pill">
+              <input
+                type="checkbox"
+                checked={newArrival}
+                onChange={(event) =>
+                  updateParams({ newArrival: event.target.checked ? 'true' : null, page: null })
+                }
+              />
+              New arrivals only
+            </label>
           </div>
 
           <div className="shop-summary">
@@ -320,6 +332,18 @@ export default function ShopPage() {
                       type="button"
                       onClick={() => updateParams({ inStock: null, page: null })}
                       aria-label="Remove in-stock filter"
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                )}
+                {newArrival && (
+                  <span className="filter-chip">
+                    New arrivals only
+                    <button
+                      type="button"
+                      onClick={() => updateParams({ newArrival: null, page: null })}
+                      aria-label="Remove new-arrivals filter"
                     >
                       <X size={12} />
                     </button>

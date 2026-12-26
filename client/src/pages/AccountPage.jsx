@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Heart, LogOut, MapPin, Package, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Heart, LogOut, MapPin, Package, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api, formatDate, formatINR } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../components/Toast.jsx';
@@ -48,6 +48,9 @@ export default function AccountPage() {
   const [addressError, setAddressError] = useState('');
   const [savingAddress, setSavingAddress] = useState(false);
   const [busyAddressId, setBusyAddressId] = useState('');
+  const [editingAddressId, setEditingAddressId] = useState(null);
+  const addressFormRef = useRef(null);
+  const shouldScrollToAddressForm = useRef(false);
 
   const setTab = (nextTab) => {
     setSearchParams(
@@ -76,8 +79,15 @@ export default function AccountPage() {
   }, []);
 
   useEffect(() => {
-    if (tab === 'orders') loadOrders();
-  }, [tab, ordersReloadKey, loadOrders]);
+    loadOrders();
+  }, [loadOrders, ordersReloadKey]);
+
+  useEffect(() => {
+    if (showAddressForm && shouldScrollToAddressForm.current) {
+      shouldScrollToAddressForm.current = false;
+      addressFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [showAddressForm, editingAddressId]);
 
   const handleLogout = () => {
     logout();
@@ -91,7 +101,13 @@ export default function AccountPage() {
     setAddressForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
-  const handleAddAddress = async (event) => {
+  const resetAddressForm = () => {
+    setAddressForm({ ...EMPTY_ADDRESS, fullName: user?.name || '', phone: user?.phone || '' });
+    setEditingAddressId(null);
+    setAddressError('');
+  };
+
+  const handleSaveAddress = async (event) => {
     event.preventDefault();
     setAddressError('');
     if (addressForm.fullName.trim().length < 2) return setAddressError('Please enter the full name.');
@@ -102,9 +118,10 @@ export default function AccountPage() {
     if (addressForm.city.trim().length < 2) return setAddressError('Please enter the city.');
     if (!/^\d{6}$/.test(addressForm.pincode.trim())) return setAddressError('Please enter a valid 6-digit PIN code.');
 
+    const wasEditing = Boolean(editingAddressId);
     setSavingAddress(true);
     try {
-      await api.post('/auth/me/address', {
+      const payload = {
         ...addressForm,
         fullName: addressForm.fullName.trim(),
         phone: addressForm.phone.trim(),
@@ -114,11 +131,16 @@ export default function AccountPage() {
         state: addressForm.state.trim() || 'Kerala',
         pincode: addressForm.pincode.trim(),
         label: addressForm.label.trim() || 'Home',
-      });
+      };
+      if (editingAddressId) {
+        await api.put(`/auth/me/address/${editingAddressId}`, payload);
+      } else {
+        await api.post('/auth/me/address', payload);
+      }
       await refreshUser();
-      setAddressForm({ ...EMPTY_ADDRESS, fullName: user?.name || '', phone: user?.phone || '' });
+      resetAddressForm();
       setShowAddressForm(false);
-      toast.success('Address saved.');
+      toast.success(wasEditing ? 'Address updated.' : 'Address saved.');
     } catch (err) {
       setAddressError(err.message || 'Could not save the address. Please try again.');
     } finally {
@@ -131,6 +153,10 @@ export default function AccountPage() {
     setBusyAddressId(addressId);
     try {
       await api.delete(`/auth/me/address/${addressId}`);
+      if (editingAddressId === addressId) {
+        resetAddressForm();
+        setShowAddressForm(false);
+      }
       await refreshUser();
       toast.success('Address removed.');
     } catch (err) {
@@ -155,12 +181,32 @@ export default function AccountPage() {
 
   const openAddressForm = () => {
     setAddressError('');
-    setAddressForm((prev) => ({
+    setEditingAddressId(null);
+    setAddressForm({
       ...EMPTY_ADDRESS,
-      fullName: prev.fullName || user?.name || '',
-      phone: prev.phone || user?.phone || '',
+      fullName: user?.name || '',
+      phone: user?.phone || '',
       isDefault: addresses.length === 0,
-    }));
+    });
+    shouldScrollToAddressForm.current = true;
+    setShowAddressForm(true);
+  };
+
+  const openEditAddressForm = (address) => {
+    setAddressError('');
+    setEditingAddressId(address.id || address._id);
+    setAddressForm({
+      label: address.label || 'Home',
+      fullName: address.fullName || '',
+      phone: address.phone || '',
+      line1: address.line1 || '',
+      line2: address.line2 || '',
+      city: address.city || '',
+      state: address.state || 'Kerala',
+      pincode: address.pincode || '',
+      isDefault: Boolean(address.isDefault),
+    });
+    shouldScrollToAddressForm.current = true;
     setShowAddressForm(true);
   };
 
@@ -258,7 +304,9 @@ export default function AccountPage() {
                   <article className="order-card" key={order.id || order._id}>
                     <header className="order-card-head">
                       <div>
-                        <div className="order-number">{order.orderNumber}</div>
+                        <Link to={`/orders/${order.id || order._id}`} className="order-number">
+                          {order.orderNumber}
+                        </Link>
                         <div className="order-date">Placed on {formatDate(order.createdAt)}</div>
                       </div>
                       <span className={statusClass(order.orderStatus)}>{order.orderStatus}</span>
@@ -305,6 +353,13 @@ export default function AccountPage() {
                           <span>Order total</span>
                           <strong>{formatINR(order.total)}</strong>
                         </div>
+                        <Link
+                          to={`/orders/${order.id || order._id}`}
+                          className="btn btn-ghost btn-sm"
+                          style={{ marginTop: 6, alignSelf: 'flex-start' }}
+                        >
+                          View Order Details
+                        </Link>
                       </div>
                     </div>
                   </article>
@@ -384,6 +439,14 @@ export default function AccountPage() {
                       </span>
                       <span>Phone: {address.phone}</span>
                       <div className="address-actions">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => openEditAddressForm(address)}
+                          disabled={busyAddressId === addressId}
+                        >
+                          <Pencil size={14} /> Edit
+                        </button>
                         {!address.isDefault && (
                           <button
                             type="button"
@@ -410,11 +473,21 @@ export default function AccountPage() {
             )}
 
             {showAddressForm && (
-              <form className="card" onSubmit={handleAddAddress} noValidate>
+              <form
+                className="card"
+                onSubmit={handleSaveAddress}
+                ref={addressFormRef}
+                style={{ scrollMarginTop: 90 }}
+                noValidate
+              >
                 <div className="card-head">
                   <div>
-                    <h2>Add a New Address</h2>
-                    <p className="card-lead">We&apos;ll save this for faster checkout.</p>
+                    <h2>{editingAddressId ? 'Edit Address' : 'Add a New Address'}</h2>
+                    <p className="card-lead">
+                      {editingAddressId
+                        ? 'Update your saved delivery details and save the changes.'
+                        : "We'll save this for faster checkout."}
+                    </p>
                   </div>
                 </div>
 
@@ -536,6 +609,8 @@ export default function AccountPage() {
                       <>
                         <span className="spinner" aria-hidden="true" /> Saving…
                       </>
+                    ) : editingAddressId ? (
+                      'Save Changes'
                     ) : (
                       'Save Address'
                     )}
@@ -544,8 +619,8 @@ export default function AccountPage() {
                     type="button"
                     className="btn btn-ghost"
                     onClick={() => {
+                      resetAddressForm();
                       setShowAddressForm(false);
-                      setAddressError('');
                     }}
                     disabled={savingAddress}
                   >

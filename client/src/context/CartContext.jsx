@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api/client.js';
 import { FREE_SHIPPING_THRESHOLD, SHIPPING_FEE } from '../data/brand.js';
 
 const CartContext = createContext(null);
@@ -29,6 +30,46 @@ export function CartProvider({ children }) {
       /* storage unavailable — cart simply stays in memory */
     }
   }, [items]);
+
+  // Reconcile the cached cart once on mount against live product data so
+  // prices, stock and deleted/sold-out items stay accurate. Fail silently when
+  // offline or when the API is unreachable.
+  const revalidatedRef = useRef(false);
+  useEffect(() => {
+    if (revalidatedRef.current || items.length === 0) return;
+    revalidatedRef.current = true;
+    api
+      .get('/products?limit=48')
+      .then((data) => {
+        const liveProducts = new Map(
+          (data.products || []).map((product) => [String(product.id || product._id), product])
+        );
+        setItems((prev) =>
+          prev.flatMap((item) => {
+            const live = liveProducts.get(String(item.productId));
+            if (!live) return [];
+            const stockCount = Number(live.stockCount ?? 0);
+            if (live.inStock === false || stockCount <= 0) return [];
+            const quantity = Math.min(Math.max(1, Number(item.quantity) || 1), stockCount);
+            return [
+              {
+                ...item,
+                name: live.name,
+                shortName: live.shortName || live.name,
+                image: live.image,
+                price: Number(live.price),
+                compareAtPrice: live.compareAtPrice ?? null,
+                stockCount,
+                quantity,
+              },
+            ];
+          })
+        );
+      })
+      .catch(() => {
+        /* offline or API unavailable — keep the cached cart as-is */
+      });
+  }, []);
 
   useEffect(() => {
     document.body.classList.toggle('no-scroll', isOpen);

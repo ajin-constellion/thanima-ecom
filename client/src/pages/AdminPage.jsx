@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { api, formatDate, formatINR } from '../api/client.js';
 import { CATEGORY_LABELS } from '../data/brand.js';
 import { useToast } from '../components/Toast.jsx';
 
 const ORDER_STATUSES = ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+const DEFAULT_SIZES = ['5.5m Saree', '6.25m (With Blouse)'];
 
 const EMPTY_PRODUCT = {
   name: '',
@@ -16,9 +18,12 @@ const EMPTY_PRODUCT = {
   stockCount: '10',
   image: '',
   hoverImage: '',
+  alt: '',
   fabric: 'Handloom Cotton / Silk-Cotton',
   weaveOrigin: 'Kerala, India',
   description: '',
+  sizesText: DEFAULT_SIZES.join(', '),
+  colors: [],
   isNewArrival: true,
 };
 
@@ -32,15 +37,20 @@ export default function AdminPage() {
   const [productsError, setProductsError] = useState('');
 
   const [orders, setOrders] = useState([]);
+  const [allOrders, setAllOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState('all');
 
   const [showForm, setShowForm] = useState(false);
+  const [editingProductId, setEditingProductId] = useState(null);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT);
   const [productFormError, setProductFormError] = useState('');
   const [creatingProduct, setCreatingProduct] = useState(false);
   const [busyProductId, setBusyProductId] = useState('');
   const [busyOrderId, setBusyOrderId] = useState('');
+  const productFormRef = useRef(null);
+  const shouldScrollToProductForm = useRef(false);
 
   const loadProducts = useCallback(async () => {
     setLoadingProducts(true);
@@ -59,26 +69,42 @@ export default function AdminPage() {
     setLoadingOrders(true);
     setOrdersError('');
     try {
-      const data = await api.get('/orders');
-      setOrders(data.orders || []);
+      const allPromise = api.get('/orders');
+      const listPromise =
+        orderStatusFilter === 'all'
+          ? allPromise
+          : api.get(`/orders?status=${encodeURIComponent(orderStatusFilter)}`);
+      const [allData, listData] = await Promise.all([allPromise, listPromise]);
+      setAllOrders(allData.orders || []);
+      setOrders((orderStatusFilter === 'all' ? allData.orders : listData.orders) || []);
     } catch (err) {
       setOrdersError(err.message || 'Could not load orders.');
     } finally {
       setLoadingOrders(false);
     }
-  }, []);
+  }, [orderStatusFilter]);
 
   useEffect(() => {
     loadProducts();
+  }, [loadProducts]);
+
+  useEffect(() => {
     loadOrders();
-  }, [loadProducts, loadOrders]);
+  }, [loadOrders]);
+
+  useEffect(() => {
+    if (showForm && shouldScrollToProductForm.current) {
+      shouldScrollToProductForm.current = false;
+      productFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [showForm, editingProductId]);
 
   const stats = useMemo(() => {
     const inStock = products.filter((product) => product.inStock).length;
-    const activeOrders = orders.filter((order) => order.orderStatus !== 'Cancelled');
+    const activeOrders = allOrders.filter((order) => order.orderStatus !== 'Cancelled');
     const revenue = activeOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
-    return { inStock, revenue, orders: orders.length };
-  }, [products, orders]);
+    return { inStock, revenue, orders: allOrders.length };
+  }, [products, allOrders]);
 
   /* --------------------------- Product handlers -------------------------- */
   const handleFormChange = (event) => {
@@ -86,7 +112,75 @@ export default function AdminPage() {
     setProductForm((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
-  const handleCreateProduct = async (event) => {
+  const handleColorChange = (index, field, value) => {
+    setProductForm((prev) => ({
+      ...prev,
+      colors: prev.colors.map((color, i) => (i === index ? { ...color, [field]: value } : color)),
+    }));
+  };
+
+  const addColorRow = () => {
+    setProductForm((prev) => ({
+      ...prev,
+      colors: [...prev.colors, { name: '', hex: '#8b1e2d' }],
+    }));
+  };
+
+  const removeColorRow = (index) => {
+    setProductForm((prev) => ({
+      ...prev,
+      colors: prev.colors.filter((_, i) => i !== index),
+    }));
+  };
+
+  const resetProductForm = () => {
+    setShowForm(false);
+    setEditingProductId(null);
+    setProductForm(EMPTY_PRODUCT);
+    setProductFormError('');
+  };
+
+  const openEditProduct = (product) => {
+    const productId = product.id || product._id;
+    setEditingProductId(productId);
+    setProductForm({
+      name: product.name || '',
+      shortName: product.shortName || '',
+      slug: product.slug || '',
+      category: product.category || 'kasavu-sarees',
+      price: product.price !== undefined && product.price !== null ? String(product.price) : '',
+      compareAtPrice:
+        product.compareAtPrice !== undefined && product.compareAtPrice !== null
+          ? String(product.compareAtPrice)
+          : '',
+      stockCount:
+        product.stockCount !== undefined && product.stockCount !== null
+          ? String(product.stockCount)
+          : '10',
+      image: product.image || '',
+      hoverImage: product.hoverImage || '',
+      alt: product.alt || '',
+      fabric: product.fabric || '',
+      weaveOrigin: product.weaveOrigin || '',
+      description: product.description || '',
+      sizesText:
+        Array.isArray(product.sizes) && product.sizes.length
+          ? product.sizes.join(', ')
+          : DEFAULT_SIZES.join(', '),
+      colors: Array.isArray(product.colors)
+        ? product.colors.map((color) => ({
+            name: color.name || '',
+            hex: color.hex || '#8b1e2d',
+          }))
+        : [],
+      isNewArrival: product.isNewArrival !== undefined ? Boolean(product.isNewArrival) : true,
+    });
+    setProductFormError('');
+    shouldScrollToProductForm.current = true;
+    setShowForm(true);
+  };
+
+  const handleSubmitProduct = async (event) => {
     event.preventDefault();
     setProductFormError('');
 
@@ -109,30 +203,58 @@ export default function AdminPage() {
       }
     }
 
+    const sizes = productForm.sizesText
+      .split(',')
+      .map((size) => size.trim())
+      .filter(Boolean);
+    const colors = (productForm.colors || [])
+      .map((color) => ({
+        name: color.name.trim(),
+        hex: (color.hex || '').trim() || '#8b1e2d',
+      }))
+      .filter((color) => color.name);
+
+    const payload = {
+      name: productForm.name.trim(),
+      shortName: productForm.shortName.trim() || productForm.name.trim(),
+      slug: productForm.slug.trim() || undefined,
+      category: productForm.category,
+      price,
+      compareAtPrice,
+      stockCount,
+      inStock: stockCount > 0,
+      image: productForm.image.trim(),
+      hoverImage: productForm.hoverImage.trim(),
+      alt: productForm.alt.trim() || productForm.name.trim(),
+      fabric: productForm.fabric.trim(),
+      weaveOrigin: productForm.weaveOrigin.trim(),
+      description: productForm.description.trim(),
+      isNewArrival: productForm.isNewArrival,
+      sizes: sizes.length ? sizes : DEFAULT_SIZES,
+      colors,
+    };
+
+    const isEditing = Boolean(editingProductId);
     setCreatingProduct(true);
     try {
-      const data = await api.post('/products', {
-        name: productForm.name.trim(),
-        shortName: productForm.shortName.trim() || productForm.name.trim(),
-        slug: productForm.slug.trim() || undefined,
-        category: productForm.category,
-        price,
-        compareAtPrice,
-        stockCount,
-        inStock: stockCount > 0,
-        image: productForm.image.trim(),
-        hoverImage: productForm.hoverImage.trim(),
-        fabric: productForm.fabric.trim(),
-        weaveOrigin: productForm.weaveOrigin.trim(),
-        description: productForm.description.trim(),
-        isNewArrival: productForm.isNewArrival,
-      });
-      setProducts((prev) => [data.product, ...prev]);
-      setProductForm(EMPTY_PRODUCT);
-      setShowForm(false);
-      toast.success(`"${data.product.shortName}" was added to the catalogue.`);
+      if (editingProductId) {
+        const data = await api.put(`/products/${editingProductId}`, payload);
+        setProducts((prev) =>
+          prev.map((item) =>
+            (item.id || item._id) === editingProductId ? data.product : item
+          )
+        );
+        toast.success(`"${data.product.shortName || data.product.name}" was updated.`);
+      } else {
+        const data = await api.post('/products', payload);
+        setProducts((prev) => [data.product, ...prev]);
+        toast.success(`"${data.product.shortName}" was added to the catalogue.`);
+      }
+      resetProductForm();
     } catch (err) {
-      setProductFormError(err.message || 'Could not create the product.');
+      setProductFormError(
+        err.message || (isEditing ? 'Could not update the product.' : 'Could not create the product.')
+      );
     } finally {
       setCreatingProduct(false);
     }
@@ -147,7 +269,7 @@ export default function AdminPage() {
         ? { inStock: true, stockCount: Number(product.stockCount) > 0 ? Number(product.stockCount) : 5 }
         : { inStock: false };
       const data = await api.put(`/products/${productId}`, body);
-      setProducts((prev) => prev.map((item) => (item.id === productId ? data.product : item)));
+      setProducts((prev) => prev.map((item) => ((item.id || item._id) === productId ? data.product : item)));
       toast.success(
         nextInStock ? `"${product.shortName}" is now available in stock.` : `"${product.shortName}" marked out of stock.`
       );
@@ -179,7 +301,15 @@ export default function AdminPage() {
     setBusyOrderId(orderId);
     try {
       const data = await api.patch(`/orders/${orderId}/status`, { orderStatus });
-      setOrders((prev) => prev.map((item) => ((item.id || item._id) === orderId ? data.order : item)));
+      setAllOrders((prev) =>
+        prev.map((item) => ((item.id || item._id) === orderId ? data.order : item))
+      );
+      setOrders((prev) => {
+        if (orderStatusFilter !== 'all' && data.order.orderStatus !== orderStatusFilter) {
+          return prev.filter((item) => (item.id || item._id) !== orderId);
+        }
+        return prev.map((item) => ((item.id || item._id) === orderId ? data.order : item));
+      });
       toast.success(`Order ${order.orderNumber} updated to "${orderStatus}".`);
       if (orderStatus === 'Cancelled') loadProducts();
     } catch (err) {
@@ -252,7 +382,7 @@ export default function AdminPage() {
             className={`tab-pill${tab === 'orders' ? ' active' : ''}`}
             onClick={() => setTab('orders')}
           >
-            Orders <span className="pill-count">({orders.length})</span>
+            Orders <span className="pill-count">({allOrders.length})</span>
           </button>
         </div>
 
@@ -265,8 +395,14 @@ export default function AdminPage() {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => {
-                  setShowForm((open) => !open);
-                  setProductFormError('');
+                  if (showForm) {
+                    resetProductForm();
+                  } else {
+                    setEditingProductId(null);
+                    setProductForm(EMPTY_PRODUCT);
+                    setProductFormError('');
+                    setShowForm(true);
+                  }
                 }}
               >
                 {showForm ? (
@@ -282,12 +418,20 @@ export default function AdminPage() {
             </div>
 
             {showForm && (
-              <form className="card admin-form-card" onSubmit={handleCreateProduct} noValidate>
+              <form
+                className="card admin-form-card"
+                onSubmit={handleSubmitProduct}
+                ref={productFormRef}
+                style={{ scrollMarginTop: 90 }}
+                noValidate
+              >
                 <div className="card-head">
                   <div>
-                    <h2>Add a New Saree</h2>
+                    <h2>{editingProductId ? 'Edit Saree' : 'Add a New Saree'}</h2>
                     <p className="card-lead">
-                      New sarees appear in the shop immediately. The slug is generated from the name if left blank.
+                      {editingProductId
+                        ? 'Update the details below and save your changes. The shop and product page update immediately.'
+                        : 'New sarees appear in the shop immediately. The slug is generated from the name if left blank.'}
                     </p>
                   </div>
                 </div>
@@ -422,6 +566,95 @@ export default function AdminPage() {
                     />
                   </div>
                   <div className="form-field span-3">
+                    <label htmlFor="p-alt">Image alt text (optional)</label>
+                    <input
+                      id="p-alt"
+                      name="alt"
+                      className="field-input"
+                      placeholder="e.g. Handwoven Kasavu saree with gold temple border"
+                      value={productForm.alt}
+                      onChange={handleFormChange}
+                    />
+                  </div>
+                  <div className="form-field span-3">
+                    <label htmlFor="p-sizes">Sizes / lengths (comma-separated)</label>
+                    <input
+                      id="p-sizes"
+                      name="sizesText"
+                      className="field-input"
+                      placeholder="5.5m Saree, 6.25m (With Blouse)"
+                      value={productForm.sizesText}
+                      onChange={handleFormChange}
+                    />
+                    <span className="field-hint">
+                      Separate each length with a comma. Leave blank to use the default lengths.
+                    </span>
+                  </div>
+                  <div className="form-field span-3">
+                    <label>Colours</label>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {productForm.colors.map((color, index) => {
+                        const swatchValue = /^#[0-9a-fA-F]{6}$/.test(color.hex)
+                          ? color.hex
+                          : '#8b1e2d';
+                        return (
+                          <div
+                            key={index}
+                            style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
+                          >
+                            <input
+                              className="field-input"
+                              style={{ flex: '1 1 180px', width: 'auto', minWidth: 140 }}
+                              placeholder="Colour name (e.g. Maroon)"
+                              aria-label={`Colour ${index + 1} name`}
+                              value={color.name}
+                              onChange={(event) => handleColorChange(index, 'name', event.target.value)}
+                            />
+                            <input
+                              type="color"
+                              aria-label={`Colour ${index + 1} swatch`}
+                              value={swatchValue}
+                              onChange={(event) => handleColorChange(index, 'hex', event.target.value)}
+                              style={{
+                                width: 46,
+                                height: 42,
+                                padding: 3,
+                                borderRadius: 'var(--radius-sm)',
+                                border: '1px solid var(--line-warm-strong)',
+                                background: '#fff',
+                                cursor: 'pointer',
+                              }}
+                            />
+                            <input
+                              className="field-input"
+                              style={{ width: 110 }}
+                              placeholder="#8b1e2d"
+                              aria-label={`Colour ${index + 1} hex code`}
+                              value={color.hex}
+                              onChange={(event) => handleColorChange(index, 'hex', event.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => removeColorRow(index)}
+                              aria-label={`Remove colour ${index + 1}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ width: 'fit-content' }}
+                        onClick={addColorRow}
+                      >
+                        <Plus size={14} /> Add Colour
+                      </button>
+                    </div>
+                  </div>
+                  <div className="form-field span-3">
                     <label htmlFor="p-desc">Description</label>
                     <textarea
                       id="p-desc"
@@ -468,7 +701,12 @@ export default function AdminPage() {
                   <button type="submit" className="btn btn-primary" disabled={creatingProduct}>
                     {creatingProduct ? (
                       <>
-                        <span className="spinner" aria-hidden="true" /> Creating…
+                        <span className="spinner" aria-hidden="true" />
+                        {editingProductId ? ' Saving…' : ' Creating…'}
+                      </>
+                    ) : editingProductId ? (
+                      <>
+                        <CheckCircle2 size={16} /> Save Changes
                       </>
                     ) : (
                       <>
@@ -479,11 +717,7 @@ export default function AdminPage() {
                   <button
                     type="button"
                     className="btn btn-ghost"
-                    onClick={() => {
-                      setShowForm(false);
-                      setProductForm(EMPTY_PRODUCT);
-                      setProductFormError('');
-                    }}
+                    onClick={resetProductForm}
                     disabled={creatingProduct}
                   >
                     Cancel
@@ -550,6 +784,14 @@ export default function AdminPage() {
                               <button
                                 type="button"
                                 className="btn btn-ghost btn-sm"
+                                onClick={() => openEditProduct(product)}
+                                disabled={busy}
+                              >
+                                <Pencil size={14} /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
                                 onClick={() => handleToggleStock(product)}
                                 disabled={busy}
                               >
@@ -580,6 +822,19 @@ export default function AdminPage() {
           <section aria-label="Manage orders">
             <div className="admin-toolbar">
               <h2>Customer Orders</h2>
+              <select
+                className="table-select"
+                value={orderStatusFilter}
+                onChange={(event) => setOrderStatusFilter(event.target.value)}
+                aria-label="Filter orders by status"
+              >
+                <option value="all">All statuses</option>
+                {ORDER_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {loadingOrders ? (
@@ -596,8 +851,21 @@ export default function AdminPage() {
               </div>
             ) : orders.length === 0 ? (
               <div className="empty-state">
-                <h3>No orders yet</h3>
-                <p>When customers place orders they will appear here for you to confirm, ship and deliver.</p>
+                <h3>{orderStatusFilter === 'all' ? 'No orders yet' : `No ${orderStatusFilter} orders`}</h3>
+                <p>
+                  {orderStatusFilter === 'all'
+                    ? 'When customers place orders they will appear here for you to confirm, ship and deliver.'
+                    : `There are no orders with status "${orderStatusFilter}" right now.`}
+                </p>
+                {orderStatusFilter !== 'all' && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() => setOrderStatusFilter('all')}
+                  >
+                    Show all orders
+                  </button>
+                )}
               </div>
             ) : (
               <div className="table-wrap">
@@ -621,7 +889,9 @@ export default function AdminPage() {
                       return (
                         <tr key={orderId}>
                           <td>
-                            <strong>{order.orderNumber}</strong>
+                            <Link to={`/orders/${orderId}`}>
+                              <strong>{order.orderNumber}</strong>
+                            </Link>
                             <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                               {formatDate(order.createdAt)}
                             </div>

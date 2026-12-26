@@ -179,7 +179,10 @@ export default function CheckoutPage() {
               </div>
             </div>
             <div className="hero-cta" style={{ justifyContent: 'center' }}>
-              <Link to="/account?tab=orders" className="btn btn-primary btn-lg">
+              <Link
+                to={`/account?tab=orders&highlight=${encodeURIComponent(placedOrder.orderNumber)}`}
+                className="btn btn-primary btn-lg"
+              >
                 View My Orders
               </Link>
               <Link to="/shop" className="btn btn-secondary btn-lg">
